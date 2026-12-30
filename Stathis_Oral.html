@@ -574,15 +574,26 @@ button:disabled { opacity: .45; cursor: default; }
   function oa(e) { return e.oral.a || ansText(e); }
   function osave() { save(okey, os); }
   function omsg(t) { $('#omsg').textContent = t; }
+  /* Πρώτα παίζει το έτοιμο αρχείο audio/<hash του κειμένου>.mp3. Αν λείπει, διαβάζει η φωνή της συσκευής. */
+  var player = new Audio(), turn = 0;
   function say(t) {
-    if (!synth || !window.SpeechSynthesisUtterance) { omsg('Αυτή η συσκευή δεν μπορεί να διαβάσει δυνατά. Διάβασε την ερώτηση από την οθόνη.'); return; }
-    synth.cancel();
-    var u = new SpeechSynthesisUtterance(spoken(t)), vs = synth.getVoices(), v = vs.filter(function (x) { return /^el/i.test(x.lang); })[0];
-    u.lang = 'el-GR'; u.rate = 0.95; if (v) u.voice = v;
-    if (vs.length && !v) omsg('Δεν βρέθηκε ελληνική φωνή στη συσκευή. Πρόσθεσέ τη από τις ρυθμίσεις φωνής (Text-to-speech).');
-    synth.speak(u);
+    quiet(); var me = ++turn, fell = false;
+    function fallback() { if (me === turn && !fell) { fell = true; sayDevice(t); } }
+    player.onerror = fallback;
+    player.src = 'audio/' + hash(t).toString(36) + '.mp3';
+    var p = player.play();
+    if (p && p.catch) p.catch(function (x) { if (x.name !== 'AbortError') fallback(); });
   }
-  function hush() { if (synth) synth.cancel(); if (rec) { var r = rec; rec = null; r.onresult = r.onend = r.onerror = null; r.abort(); } $('#omic').textContent = 'Απάντησε με τη φωνή σου'; $('#omic').classList.remove('on'); }
+  function quiet() { turn++; player.onerror = null; player.pause(); if (synth && (synth.speaking || synth.pending)) synth.cancel(); }
+  var utter = null;
+  function sayDevice(t) {
+    if (!synth || !window.SpeechSynthesisUtterance) { omsg('Δεν μπορώ να παίξω ήχο. Διάβασε την ερώτηση από την οθόνη.'); return; }
+    utter = new SpeechSynthesisUtterance(spoken(t));
+    utter.lang = 'el-GR'; utter.rate = 0.95;
+    utter.onerror = function (x) { if (x.error !== 'interrupted' && x.error !== 'canceled') omsg('Δεν μπορώ να παίξω ήχο. Έλεγξε την ένταση και το ίντερνετ.'); };
+    synth.speak(utter);
+  }
+  function hush() { quiet(); if (rec) { var r = rec; rec = null; r.onresult = r.onend = r.onerror = null; r.abort(); } $('#omic').textContent = 'Απάντησε με τη φωνή σου'; $('#omic').classList.remove('on'); }
   function pool() {
     var a = []; ex.forEach(function (e, i) { if (os.filter === 'all' || (os.filter === 'no' ? os.r[i] === 'no' : e.ch === os.filter)) a.push(i); }); return a;
   }
@@ -672,7 +683,6 @@ button:disabled { opacity: .45; cursor: default; }
       if (!tm) { rs.textContent = 'Πάτα ξανά για επιβεβαίωση'; tm = setTimeout(function () { tm = null; rs.textContent = label; }, 4000); return; }
       clearTimeout(tm); tm = null; rs.textContent = label; os.r = {}; os.pos = 0; os.filter = f.value = 'all'; renderOral();
     });
-    if (synth) synth.getVoices();
     window.addEventListener('pagehide', hush);
   }
   initOral();
